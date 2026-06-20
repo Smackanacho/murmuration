@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Murmuration</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    overflow: hidden; background: #d6dde2; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    color: #2a2f33;
+  }
+  #c { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  #hud {
+    position: fixed; right: 14px; bottom: 14px;
+    font-size: 11px; letter-spacing: 0.04em; line-height: 1.5;
+    color: #2a2f33; opacity: 0.7; pointer-events: none;
+    text-transform: uppercase;
+  }
+  #panel {
+    position: fixed; left: 14px; top: 14px;
+    background: rgba(255,255,255,0.55);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 11px; line-height: 1.6;
+    width: 240px;
+    user-select: none;
+  }
+  #panel h1 { font-size: 12px; font-weight: 600; margin: 0 0 8px; letter-spacing: 0.06em; text-transform: uppercase; }
+  #panel label { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; opacity: 0.85; position: relative; }
+  #panel .i {
+    flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 15px; height: 15px; border-radius: 50%;
+    background: rgba(0,0,0,0.08); color: #2a2f33;
+    font-size: 10px; font-weight: 700; font-style: italic;
+    cursor: help; user-select: none;
+    font-family: Georgia, "Times New Roman", serif;
+    line-height: 1;
+  }
+  #panel .i::before { content: "i"; transform: translateY(-0.5px); }
+  #panel .i:hover { background: #2a2f33; color: #fff; }
+  #panel .i::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 260px;
+    min-width: 260px;
+    box-sizing: border-box;
+    background: rgba(20, 24, 28, 0.94);
+    color: #f4f1ea;
+    padding: 9px 11px;
+    border-radius: 8px;
+    font-size: 11px; font-style: normal; font-weight: 400;
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    text-align: left;
+    pointer-events: none;
+    opacity: 0; visibility: hidden;
+    transition: opacity 0.12s ease;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+    z-index: 10;
+    white-space: pre-line;
+  }
+  #panel .i:hover::after { opacity: 1; visibility: visible; }
+  #panel input[type=range] { flex: 1; max-width: 95px; accent-color: #2a2f33; }
+  #panel input.v {
+    font-variant-numeric: tabular-nums;
+    width: 46px; text-align: right;
+    font-size: 11px; font-family: inherit; color: #2a2f33;
+    background: rgba(255,255,255,0.6);
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 4px; padding: 1px 4px;
+    -moz-appearance: textfield;
+  }
+  #panel input.v::-webkit-outer-spin-button,
+  #panel input.v::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  #panel input.v:focus { outline: none; border-color: #2a2f33; background: #fff; }
+  #panel button {
+    margin-top: 8px; width: 100%; padding: 6px 8px; font-size: 11px;
+    background: #2a2f33; color: #fff; border: 0; border-radius: 6px; cursor: pointer;
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  #panel button:hover { background: #000; }
+  #panel .row { display: flex; gap: 6px; margin-top: 6px; }
+  #panel .row button { margin-top: 0; }
+  #toggle {
+    position: fixed; left: 14px; top: 14px;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: rgba(255,255,255,0.7); border: 1px solid rgba(0,0,0,0.08);
+    cursor: pointer; display: none; align-items: center; justify-content: center;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">murmuration · drag to orbit · move cursor = predator · scroll to zoom</div>
+<button id="toggle" title="Show controls">⚙</button>
+<div id="panel">
+  <h1>Flock</h1>
+  <label>Birds <input type="range" id="count" min="500" max="6000" step="100" value="2500"><input type="number" class="v" id="vcount" min="500" max="6000" step="100" value="2500"><span class="i" data-tip="Total number of starlings simulated.&#10;&#10;More birds reveal richer flow patterns — folds, waves, density shocks — but each additional thousand costs CPU. 2,000–4,000 is the sweet spot on most laptops."></span></label>
+  <label>Speed <input type="range" id="speed" min="0.3" max="5" step="0.05" value="2.5"><input type="number" class="v" id="vspeed" min="0.3" max="5" step="0.05" value="2.50"><span class="i" data-tip="Global multiplier on how far birds travel each frame.&#10;&#10;Low values give a slow-motion, study-like feel where you can trace individuals. High values look stormy and chase-like, and accentuate the wave-of-agreement effect that ripples through a real murmuration."></span></label>
+  <label>Vision <input type="range" id="vision" min="3" max="14" step="1" value="7"><input type="number" class="v" id="vvision" min="3" max="14" step="1" value="7"><span class="i" data-tip="Number of nearest neighbors each bird responds to — topological, not metric.&#10;&#10;This is the model from Ballerini et al. (2008), who found real starlings track 6–7 neighbors regardless of distance. Lower fragments the flock into clumps; higher makes it move like a single rigid blob."></span></label>
+  <label>Align <input type="range" id="align" min="0" max="2" step="0.05" value="1.0"><input type="number" class="v" id="valign" min="0" max="2" step="0.05" value="1.00"><span class="i" data-tip="Strength of steering toward the average heading of neighbors.&#10;&#10;High values produce parallel marching bands and crisp directional waves. Low values let neighbors disagree, giving swirling, turbulent motion with no clear flock direction."></span></label>
+  <label>Cohere <input type="range" id="cohere" min="0" max="2" step="0.05" value="0.9"><input type="number" class="v" id="vcohere" min="0" max="2" step="0.05" value="0.90"><span class="i" data-tip="Pull of each bird toward the center of its local group.&#10;&#10;High values bunch the flock into dense spheres and tight knots. Low values let the flock spread into drifting strands, ribbons, and elongated sheets — the classic murmuration silhouettes."></span></label>
+  <label>Separate <input type="range" id="separate" min="0" max="3" step="0.05" value="1.4"><input type="number" class="v" id="vseparate" min="0" max="3" step="0.05" value="1.40"><span class="i" data-tip="Push away from neighbors that come within personal space.&#10;&#10;High values keep the flock airy and spacious, with clear gaps between birds. Low values let birds pack tightly and crisscross — the flock looks denser but motion gets jittery as collisions are 'resolved' by jerks."></span></label>
+  <label>Predator <input type="range" id="predator" min="0" max="6" step="0.1" value="2.5"><input type="number" class="v" id="vpredator" min="0" max="6" step="0.1" value="2.5"><span class="i" data-tip="How violently birds flee your cursor (treated as a falcon).&#10;&#10;High values create the trademark escape waves, bait-ball collapses, and toroidal vortices seen in real predator attacks. Zero ignores the cursor entirely, leaving only the internal flocking dynamics."></span></label>
+  <div class="row">
+    <button id="hide">Hide</button>
+    <button id="reset">Reset</button>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   High-fidelity starling murmuration
+   - Topological neighbors (Ballerini et al., PNAS 2008)
+   - Alignment / Cohesion / Separation (Reynolds 1987)
+   - Banking roll proportional to lateral acceleration
+   - Soft spherical containment (no hard walls)
+   - Predator avoidance via cursor-ray intersection
+   - Uniform spatial hash for O(N) neighbor candidate gather
+   ============================================================ */
+
+const cfg = {
+  count: 2500,
+  speedScale: 2.5,
+  visionK: 7,           // topological neighbors
+  wAlign: 1.0,
+  wCohere: 0.9,
+  wSeparate: 1.4,
+  wPredator: 2.5,
+  wBoundary: 1.2,
+  wNoise: 0.04,
+  sepRadius: 1.6,
+  maxSpeed: 7.0,
+  minSpeed: 3.0,
+  maxForce: 9.0,
+  domainR: 38,          // soft sphere radius
+  predatorRadius: 14,
+  gridCell: 4.0,        // ~ separation radius * 2.5
+};
+
+const renderer = new THREE.WebGLRenderer({
+  canvas: document.getElementById('c'),
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+
+// Sky gradient — bright pale top, warm haze near horizon
+{
+  const canvas = document.createElement('canvas');
+  canvas.width = 2; canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0.00, '#c2cfd6');
+  g.addColorStop(0.45, '#d6dde2');
+  g.addColorStop(0.80, '#e2dcd2');
+  g.addColorStop(1.00, '#cbb8a6');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 2, 512);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = tex;
+  scene.fog = new THREE.Fog(0xd6dde2, 60, 180);
+}
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 500);
+camera.position.set(0, 6, 90);
+camera.lookAt(0, 0, 0);
+
+/* ----- Orbit controls (minimal hand-rolled) ----- */
+const orbit = { yaw: 0, pitch: 0.12, dist: 90, target: new THREE.Vector3(0, 0, 0) };
+let dragging = false, lastX = 0, lastY = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  dragging = false;
+  try { renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  orbit.yaw   -= dx * 0.005;
+  orbit.pitch -= dy * 0.005;
+  orbit.pitch = Math.max(-1.3, Math.min(1.3, orbit.pitch));
+});
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  orbit.dist *= (1 + e.deltaY * 0.0012);
+  orbit.dist = Math.max(25, Math.min(220, orbit.dist));
+}, { passive: false });
+
+function updateCamera() {
+  const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
+  const cy = Math.cos(orbit.yaw),   sy = Math.sin(orbit.yaw);
+  camera.position.set(
+    orbit.target.x + orbit.dist * cp * sy,
+    orbit.target.y + orbit.dist * sp,
+    orbit.target.z + orbit.dist * cp * cy
+  );
+  camera.lookAt(orbit.target);
+}
+
+/* ----- Bird geometry: tiny banked diamond, looks like a silhouette ----- */
+const birdGeo = (() => {
+  // Two-triangle wing diamond pointing +Z (forward)
+  const g = new THREE.BufferGeometry();
+  const v = new Float32Array([
+    // body forward point
+     0.0, 0.0,  0.55,
+     // back point
+     0.0, 0.0, -0.35,
+     // left wingtip
+    -0.55, 0.0, -0.05,
+     // right wingtip
+     0.55, 0.0, -0.05,
+  ]);
+  const i = new Uint16Array([
+    0, 2, 1,
+    0, 1, 3,
+  ]);
+  g.setAttribute('position', new THREE.BufferAttribute(v, 3));
+  g.setIndex(new THREE.BufferAttribute(i, 1));
+  g.computeVertexNormals();
+  return g;
+})();
+
+const birdMat = new THREE.MeshBasicMaterial({
+  color: 0x14181c,
+  side: THREE.DoubleSide,
+  fog: true,
+  transparent: true,
+  opacity: 0.92,
+});
+
+// Allocate the mesh once at max capacity; we just change `mesh.count` when the slider moves.
+// This keeps the existing instance buffer (and therefore the existing flock) intact.
+const MAX_BIRDS = 6000;
+let mesh = null;
+function buildMesh() {
+  mesh = new THREE.InstancedMesh(birdGeo, birdMat, MAX_BIRDS);
+  mesh.frustumCulled = false;
+  mesh.count = cfg.count;
+  scene.add(mesh);
+}
+
+/* ----- Boid state in flat typed arrays ----- */
+let px, py, pz, vx, vy, vz, ax, ay, az, bankPhase;
+let liveCount = 0;
+
+function allocArrays(N) {
+  px = new Float32Array(N); py = new Float32Array(N); pz = new Float32Array(N);
+  vx = new Float32Array(N); vy = new Float32Array(N); vz = new Float32Array(N);
+  ax = new Float32Array(N); ay = new Float32Array(N); az = new Float32Array(N);
+  bankPhase = new Float32Array(N);
+}
+
+function seedBird(i) {
+  const r = cfg.domainR * 0.5;
+  px[i] = (Math.random() * 2 - 1) * r;
+  py[i] = (Math.random() * 2 - 1) * r * 0.4;
+  pz[i] = (Math.random() * 2 - 1) * r;
+  const s = cfg.minSpeed + Math.random() * (cfg.maxSpeed - cfg.minSpeed);
+  const th = Math.random() * Math.PI * 2;
+  const ph = (Math.random() - 0.5) * 0.4;
+  vx[i] = Math.cos(ph) * Math.cos(th) * s;
+  vy[i] = Math.sin(ph) * s;
+  vz[i] = Math.cos(ph) * Math.sin(th) * s;
+  bankPhase[i] = 0;
+}
+
+function initBoids() {
+  allocArrays(cfg.count);
+  for (let i = 0; i < cfg.count; i++) seedBird(i);
+  liveCount = cfg.count;
+}
+
+// Grow or shrink the flock in place — no movement reset.
+// Newcomers clone a random existing bird's position/velocity with small jitter,
+// so they appear inside the flock and blend in within a frame.
+function resizeBoids(newCount) {
+  if (newCount === liveCount) return;
+
+  if (newCount < liveCount) {
+    // Pick survivors uniformly across the existing flock so we don't always drop the tail.
+    // (Equivalent visually because matrices are rewritten each frame; but this preserves variety.)
+    if (newCount < liveCount) {
+      // Shuffle-truncate: swap each kept slot with a random one in [i, liveCount), then truncate.
+      for (let i = 0; i < newCount; i++) {
+        const j = i + Math.floor(Math.random() * (liveCount - i));
+        if (j !== i) {
+          let t;
+          t = px[i]; px[i] = px[j]; px[j] = t;
+          t = py[i]; py[i] = py[j]; py[j] = t;
+          t = pz[i]; pz[i] = pz[j]; pz[j] = t;
+          t = vx[i]; vx[i] = vx[j]; vx[j] = t;
+          t = vy[i]; vy[i] = vy[j]; vy[j] = t;
+          t = vz[i]; vz[i] = vz[j]; vz[j] = t;
+          t = bankPhase[i]; bankPhase[i] = bankPhase[j]; bankPhase[j] = t;
+        }
+      }
+    }
+    liveCount = newCount;
+    return;
+  }
+
+  // Growing: allocate larger arrays if needed, then clone random existing birds into new slots.
+  const oldLive = liveCount;
+  if (newCount > px.length) {
+    const old = { px, py, pz, vx, vy, vz, ax, ay, az, bankPhase };
+    allocArrays(newCount);
+    px.set(old.px.subarray(0, oldLive));
+    py.set(old.py.subarray(0, oldLive));
+    pz.set(old.pz.subarray(0, oldLive));
+    vx.set(old.vx.subarray(0, oldLive));
+    vy.set(old.vy.subarray(0, oldLive));
+    vz.set(old.vz.subarray(0, oldLive));
+    bankPhase.set(old.bankPhase.subarray(0, oldLive));
+  }
+
+  const jitterP = 0.4;   // small spatial jitter so clones don't perfectly overlap
+  const jitterV = 0.15;  // tiny velocity jitter
+  for (let i = oldLive; i < newCount; i++) {
+    if (oldLive > 0) {
+      const src = Math.floor(Math.random() * oldLive);
+      px[i] = px[src] + (Math.random() - 0.5) * jitterP;
+      py[i] = py[src] + (Math.random() - 0.5) * jitterP;
+      pz[i] = pz[src] + (Math.random() - 0.5) * jitterP;
+      vx[i] = vx[src] * (1 + (Math.random() - 0.5) * jitterV);
+      vy[i] = vy[src] * (1 + (Math.random() - 0.5) * jitterV);
+      vz[i] = vz[src] * (1 + (Math.random() - 0.5) * jitterV);
+      bankPhase[i] = bankPhase[src];
+    } else {
+      seedBird(i);
+    }
+  }
+  liveCount = newCount;
+}
+
+/* ----- Spatial hash grid ----- */
+let grid = new Map();
+function gridKey(ix, iy, iz) { return ix * 73856093 ^ iy * 19349663 ^ iz * 83492791; }
+function rebuildGrid() {
+  grid.clear();
+  const inv = 1 / cfg.gridCell;
+  for (let i = 0; i < liveCount; i++) {
+    const ix = Math.floor(px[i] * inv);
+    const iy = Math.floor(py[i] * inv);
+    const iz = Math.floor(pz[i] * inv);
+    const k = gridKey(ix, iy, iz);
+    let bucket = grid.get(k);
+    if (!bucket) { bucket = []; grid.set(k, bucket); }
+    bucket.push(i);
+  }
+}
+
+/* ----- Predator: project cursor onto a plane perpendicular to view direction at the orbit target ----- */
+const mouseNDC = new THREE.Vector2(0, 0);
+const predator = new THREE.Vector3(0, 0, 0);
+const raycaster = new THREE.Raycaster();
+function updatePredator() {
+  raycaster.setFromCamera(mouseNDC, camera);
+  // Plane through origin, normal toward camera
+  const n = new THREE.Vector3().copy(camera.position).normalize();
+  const t = -n.dot(raycaster.ray.origin) / n.dot(raycaster.ray.direction);
+  predator.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, t);
+}
+
+/* ----- Per-frame neighbor + steering work, reused buffers ----- */
+const candIdx  = new Int32Array(512);
+const candDist = new Float32Array(512);
+const nbrIdx   = new Int32Array(32);
+const nbrDist  = new Float32Array(32);
+
+const dummy = new THREE.Object3D();
+const UP = new THREE.Vector3(0, 1, 0);
+const fwd = new THREE.Vector3();
+const right = new THREE.Vector3();
+const up = new THREE.Vector3();
+
+function step(dt) {
+  rebuildGrid();
+  updatePredator();
+
+  const N = liveCount;
+  const K = cfg.visionK;
+  const cell = cfg.gridCell;
+  const sepR2 = cfg.sepRadius * cfg.sepRadius;
+  const predR2 = cfg.predatorRadius * cfg.predatorRadius;
+  const domR = cfg.domainR;
+
+  for (let i = 0; i < N; i++) {
+    const xi = px[i], yi = py[i], zi = pz[i];
+    const vxi = vx[i], vyi = vy[i], vzi = vz[i];
+
+    // Gather candidates from 3x3x3 cells
+    const cx = Math.floor(xi / cell);
+    const cy = Math.floor(yi / cell);
+    const cz = Math.floor(zi / cell);
+    let cn = 0;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const bucket = grid.get(gridKey(cx + dx, cy + dy, cz + dz));
+          if (!bucket) continue;
+          for (let b = 0; b < bucket.length; b++) {
+            const j = bucket[b];
+            if (j === i || cn >= candIdx.length) continue;
+            const ddx = px[j] - xi, ddy = py[j] - yi, ddz = pz[j] - zi;
+            const d2 = ddx*ddx + ddy*ddy + ddz*ddz;
+            candIdx[cn] = j;
+            candDist[cn] = d2;
+            cn++;
+          }
+        }
+      }
+    }
+
+    // Partial selection sort for K nearest (K small)
+    const k = Math.min(K, cn);
+    for (let s = 0; s < k; s++) {
+      let mi = s;
+      let md = candDist[s];
+      for (let t = s + 1; t < cn; t++) {
+        if (candDist[t] < md) { md = candDist[t]; mi = t; }
+      }
+      if (mi !== s) {
+        const ti = candIdx[s];  candIdx[s] = candIdx[mi];  candIdx[mi] = ti;
+        const td = candDist[s]; candDist[s] = candDist[mi]; candDist[mi] = td;
+      }
+      nbrIdx[s] = candIdx[s];
+      nbrDist[s] = candDist[s];
+    }
+
+    // Accumulate forces
+    let alX = 0, alY = 0, alZ = 0;
+    let coX = 0, coY = 0, coZ = 0;
+    let seX = 0, seY = 0, seZ = 0;
+    let seN = 0;
+
+    for (let s = 0; s < k; s++) {
+      const j = nbrIdx[s];
+      alX += vx[j]; alY += vy[j]; alZ += vz[j];
+      coX += px[j]; coY += py[j]; coZ += pz[j];
+      if (nbrDist[s] < sepR2 && nbrDist[s] > 1e-6) {
+        const inv = 1 / Math.sqrt(nbrDist[s]);
+        const dxn = (xi - px[j]) * inv;
+        const dyn = (yi - py[j]) * inv;
+        const dzn = (zi - pz[j]) * inv;
+        const w = (cfg.sepRadius - Math.sqrt(nbrDist[s])) / cfg.sepRadius;
+        seX += dxn * w; seY += dyn * w; seZ += dzn * w;
+        seN++;
+      }
+    }
+
+    let fx = 0, fy = 0, fz = 0;
+
+    if (k > 0) {
+      // Alignment: steer toward avg neighbor velocity
+      const inv = 1 / k;
+      const avX = alX * inv, avY = alY * inv, avZ = alZ * inv;
+      const avLen = Math.hypot(avX, avY, avZ) || 1;
+      const ms = cfg.maxSpeed;
+      const dAx = (avX / avLen) * ms - vxi;
+      const dAy = (avY / avLen) * ms - vyi;
+      const dAz = (avZ / avLen) * ms - vzi;
+      fx += dAx * cfg.wAlign;
+      fy += dAy * cfg.wAlign;
+      fz += dAz * cfg.wAlign;
+
+      // Cohesion: steer toward centroid
+      const cxg = coX * inv - xi;
+      const cyg = coY * inv - yi;
+      const czg = coZ * inv - zi;
+      const cLen = Math.hypot(cxg, cyg, czg) || 1;
+      const dCx = (cxg / cLen) * ms - vxi;
+      const dCy = (cyg / cLen) * ms - vyi;
+      const dCz = (czg / cLen) * ms - vzi;
+      fx += dCx * cfg.wCohere;
+      fy += dCy * cfg.wCohere;
+      fz += dCz * cfg.wCohere;
+    }
+
+    if (seN > 0) {
+      const sLen = Math.hypot(seX, seY, seZ) || 1;
+      const ms = cfg.maxSpeed;
+      const dSx = (seX / sLen) * ms - vxi;
+      const dSy = (seY / sLen) * ms - vyi;
+      const dSz = (seZ / sLen) * ms - vzi;
+      fx += dSx * cfg.wSeparate;
+      fy += dSy * cfg.wSeparate;
+      fz += dSz * cfg.wSeparate;
+    }
+
+    // Soft spherical boundary
+    const r = Math.hypot(xi, yi, zi);
+    if (r > domR * 0.85) {
+      const t = (r - domR * 0.85) / (domR * 0.15);
+      const w = Math.min(1, t * t) * cfg.wBoundary * cfg.maxSpeed * 2;
+      fx -= (xi / (r || 1)) * w;
+      fy -= (yi / (r || 1)) * w * 0.6;
+      fz -= (zi / (r || 1)) * w;
+    }
+    // Gentle pull toward y=0 plane (birds tend to share altitude)
+    fy -= yi * 0.08;
+
+    // Predator
+    const ddx = xi - predator.x, ddy = yi - predator.y, ddz = zi - predator.z;
+    const pd2 = ddx*ddx + ddy*ddy + ddz*ddz;
+    if (pd2 < predR2 && pd2 > 1e-3) {
+      const d = Math.sqrt(pd2);
+      const w = (1 - d / cfg.predatorRadius);
+      const k2 = w * w * cfg.wPredator * cfg.maxSpeed * 3;
+      fx += (ddx / d) * k2;
+      fy += (ddy / d) * k2;
+      fz += (ddz / d) * k2;
+    }
+
+    // Noise
+    fx += (Math.random() - 0.5) * cfg.wNoise * cfg.maxSpeed;
+    fy += (Math.random() - 0.5) * cfg.wNoise * cfg.maxSpeed;
+    fz += (Math.random() - 0.5) * cfg.wNoise * cfg.maxSpeed;
+
+    // Limit force
+    const fLen = Math.hypot(fx, fy, fz);
+    if (fLen > cfg.maxForce) {
+      const s = cfg.maxForce / fLen;
+      fx *= s; fy *= s; fz *= s;
+    }
+    ax[i] = fx; ay[i] = fy; az[i] = fz;
+  }
+
+  // Integrate
+  const sScale = cfg.speedScale;
+  for (let i = 0; i < N; i++) {
+    vx[i] += ax[i] * dt;
+    vy[i] += ay[i] * dt;
+    vz[i] += az[i] * dt;
+    const sp = Math.hypot(vx[i], vy[i], vz[i]);
+    const minS = cfg.minSpeed, maxS = cfg.maxSpeed;
+    if (sp > maxS) { const s = maxS / sp; vx[i]*=s; vy[i]*=s; vz[i]*=s; }
+    else if (sp < minS && sp > 0) { const s = minS / sp; vx[i]*=s; vy[i]*=s; vz[i]*=s; }
+    px[i] += vx[i] * dt * sScale;
+    py[i] += vy[i] * dt * sScale;
+    pz[i] += vz[i] * dt * sScale;
+  }
+
+  // Write instance matrices
+  for (let i = 0; i < N; i++) {
+    const sp = Math.hypot(vx[i], vy[i], vz[i]) || 1;
+    fwd.set(vx[i]/sp, vy[i]/sp, vz[i]/sp);
+
+    // Banking from lateral acceleration projected onto right axis
+    right.crossVectors(UP, fwd);
+    const rLen = right.length();
+    if (rLen < 1e-3) { right.set(1, 0, 0); } else { right.multiplyScalar(1 / rLen); }
+    const lateral = ax[i] * right.x + ay[i] * right.y + az[i] * right.z;
+    const targetBank = Math.max(-0.9, Math.min(0.9, lateral * 0.06));
+    bankPhase[i] += (targetBank - bankPhase[i]) * 0.1;
+    const bank = bankPhase[i];
+
+    // Build rotation matrix from fwd + banked up
+    up.copy(UP);
+    // Apply roll around fwd: rotate up around fwd by `bank`
+    const cb = Math.cos(bank), sb = Math.sin(bank);
+    const ux = up.x, uy = up.y, uz = up.z;
+    const k1 = fwd.x*ux + fwd.y*uy + fwd.z*uz;
+    // Rodrigues
+    const rux = ux*cb + (fwd.y*uz - fwd.z*uy)*sb + fwd.x*k1*(1-cb);
+    const ruy = uy*cb + (fwd.z*ux - fwd.x*uz)*sb + fwd.y*k1*(1-cb);
+    const ruz = uz*cb + (fwd.x*uy - fwd.y*ux)*sb + fwd.z*k1*(1-cb);
+    up.set(rux, ruy, ruz);
+    right.crossVectors(up, fwd).normalize();
+    up.crossVectors(fwd, right).normalize();
+
+    // Wing flap: subtle scale-y oscillation by phase
+    const flap = 0.85 + 0.15 * Math.sin(performance.now() * 0.012 + i * 0.7);
+    const scale = 0.55;
+
+    dummy.matrix.set(
+      right.x * scale, up.x * scale * flap, fwd.x * scale, px[i],
+      right.y * scale, up.y * scale * flap, fwd.y * scale, py[i],
+      right.z * scale, up.z * scale * flap, fwd.z * scale, pz[i],
+      0, 0, 0, 1
+    );
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+/* ----- UI wiring ----- */
+function bind(id, key, label, fmt = (v) => v.toFixed(2)) {
+  const el = document.getElementById(id);
+  const v = document.getElementById('v' + id);
+  const min = parseFloat(el.min), max = parseFloat(el.max);
+  const clamp = (x) => Math.max(min, Math.min(max, x));
+  // Slider -> number input
+  el.addEventListener('input', () => {
+    cfg[key] = parseFloat(el.value);
+    v.value = fmt(cfg[key]);
+  });
+  // Number input -> slider (live as they type; clamp on blur/enter)
+  v.addEventListener('input', () => {
+    const x = parseFloat(v.value);
+    if (!isNaN(x)) {
+      cfg[key] = clamp(x);
+      el.value = cfg[key];
+    }
+  });
+  const commit = () => {
+    const x = parseFloat(v.value);
+    cfg[key] = isNaN(x) ? cfg[key] : clamp(x);
+    v.value = fmt(cfg[key]);
+    el.value = cfg[key];
+  };
+  v.addEventListener('blur', commit);
+  v.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commit(); v.blur(); } });
+  v.value = fmt(cfg[key]);
+  el.value = cfg[key];
+}
+bind('speed', 'speedScale', 'Speed');
+bind('vision', 'visionK', 'Vision', v => v.toFixed(0));
+bind('align', 'wAlign', 'Align');
+bind('cohere', 'wCohere', 'Cohere');
+bind('separate', 'wSeparate', 'Separate');
+bind('predator', 'wPredator', 'Predator', v => v.toFixed(1));
+
+// Birds count — two-way binding with resizeBoids on commit
+(() => {
+  const el = document.getElementById('count');
+  const v = document.getElementById('vcount');
+  const min = parseFloat(el.min), max = parseFloat(el.max);
+  const clamp = (x) => Math.max(min, Math.min(max, x));
+  const apply = (n) => {
+    cfg.count = n;
+    resizeBoids(n);
+    mesh.count = n;
+  };
+  el.addEventListener('input', () => {
+    const n = parseInt(el.value);
+    v.value = n;
+    apply(n);
+  });
+  v.addEventListener('input', () => {
+    const x = parseInt(v.value);
+    if (!isNaN(x) && x >= min && x <= max) {
+      el.value = x;
+      apply(x);
+    }
+  });
+  const commit = () => {
+    let x = parseInt(v.value);
+    x = isNaN(x) ? cfg.count : clamp(x);
+    v.value = x;
+    el.value = x;
+    apply(x);
+  };
+  v.addEventListener('blur', commit);
+  v.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commit(); v.blur(); } });
+})();
+document.getElementById('reset').addEventListener('click', () => {
+  initBoids();
+  mesh.count = cfg.count;
+});
+document.getElementById('hide').addEventListener('click', () => {
+  document.getElementById('panel').style.display = 'none';
+  document.getElementById('toggle').style.display = 'flex';
+});
+document.getElementById('toggle').addEventListener('click', () => {
+  document.getElementById('panel').style.display = 'block';
+  document.getElementById('toggle').style.display = 'none';
+});
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+/* ----- Main loop ----- */
+// Allocate at max capacity so the count slider never reallocates mid-flight.
+allocArrays(MAX_BIRDS);
+for (let i = 0; i < cfg.count; i++) seedBird(i);
+liveCount = cfg.count;
+buildMesh();
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) * 0.001);
+  last = now;
+  // Slow auto-rotate when idle
+  if (!dragging) orbit.yaw += dt * 0.04;
+  updateCamera();
+  step(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
